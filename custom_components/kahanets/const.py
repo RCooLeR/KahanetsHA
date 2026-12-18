@@ -8,6 +8,7 @@ MAX_QUEUES = 6
 
 CLIENT_HEADER = "X-Kahanets-Client"
 CLIENT_VALUE = "Kahanets (HomeAssistant)"
+USER_AGENT = "Kahanets (HomeAssistant)"
 
 CONF_API_BASE = "api_base"
 CONF_WATCH_CONFIG = "watch_config"

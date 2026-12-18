@@ -12,6 +12,7 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -40,6 +41,19 @@ class _BaseSensor(CoordinatorEntity[KahanetsCoordinator], SensorEntity):
         super().__init__(coordinator)
         self._ref = ref
         self._attr_unique_id = f"kahanets_{ref.slug}_{role}"
+        self._attr_suggested_object_id = f"kahanets_{ref.slug}_{role}"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        ev = self._eval
+        model = ev.provider_name if ev and ev.provider_name else self._ref.supplier
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._ref.key)},
+            name=f"Kahanets · {self._ref.display_name}",
+            manufacturer="Kahanets",
+            model=model,
+            entry_type=DeviceEntryType.SERVICE,
+        )
 
     @property
     def _eval(self) -> QueueEvaluation | None:
@@ -94,13 +108,21 @@ class KahanetsOutageHoursSensor(_BaseSensor):
             "queue": ev.ref.queue,
             "label": ev.ref.label,
             "display_name": ev.ref.display_name,
+            "provider_name": ev.provider_name,
+            "region_name": ev.region_name,
             "day_status": ev.day_status,
+            "tomorrow_day_status": ev.tomorrow_day_status,
+            "tomorrow_outage_hours": ev.tomorrow_outage_hours,
             "emergency": ev.emergency,
+            "emergency_text": ev.emergency_text,
+            "possible_outage": ev.possible_outage,
             "stale": ev.stale,
             "power_on": ev.power_on,
             "next_change": ev.next_change.isoformat() if ev.next_change else None,
             "turning_off": ev.next_change_turning_off,
             "today_intervals": ev.today_intervals,
             "tomorrow_intervals": ev.tomorrow_intervals,
+            "version": ev.version,
+            "source": ev.source,
             "updated_at": ev.updated_at,
         }

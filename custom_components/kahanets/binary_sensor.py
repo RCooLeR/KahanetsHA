@@ -8,6 +8,7 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -36,6 +37,19 @@ class _BaseBinarySensor(CoordinatorEntity[KahanetsCoordinator], BinarySensorEnti
         super().__init__(coordinator)
         self._ref = ref
         self._attr_unique_id = f"kahanets_{ref.slug}_{role}"
+        self._attr_suggested_object_id = f"kahanets_{ref.slug}_{role}"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        ev = self._eval
+        model = ev.provider_name if ev and ev.provider_name else self._ref.supplier
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._ref.key)},
+            name=f"Kahanets · {self._ref.display_name}",
+            manufacturer="Kahanets",
+            model=model,
+            entry_type=DeviceEntryType.SERVICE,
+        )
 
     @property
     def _eval(self) -> QueueEvaluation | None:
@@ -65,6 +79,8 @@ class KahanetsPowerBinarySensor(_BaseBinarySensor):
             "supplier": ev.ref.supplier,
             "queue": ev.ref.queue,
             "label": ev.ref.label,
+            "provider_name": ev.provider_name,
+            "region_name": ev.region_name,
             "possible_outage": ev.possible_outage,
             "day_status": ev.day_status,
             "stale": ev.stale,
@@ -83,3 +99,14 @@ class KahanetsEmergencyBinarySensor(_BaseBinarySensor):
     def is_on(self) -> bool | None:
         ev = self._eval
         return ev.emergency if ev else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        ev = self._eval
+        if not ev:
+            return {}
+        return {
+            "supplier": ev.ref.supplier,
+            "queue": ev.ref.queue,
+            "emergency_text": ev.emergency_text,
+        }

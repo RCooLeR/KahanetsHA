@@ -3,14 +3,52 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone, tzinfo
 import re
 from typing import Any
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .const import MAX_QUEUES
 
-KYIV = ZoneInfo("Europe/Kyiv")
+
+class _KyivFallbackTZ(tzinfo):
+    """Exact Europe/Kyiv EET/EEST DST rule (last Sunday of March/October) when tzdata is absent."""
+
+    @staticmethod
+    def _last_sunday(year: int, month: int) -> int:
+        first_next = datetime(year + (1 if month == 12 else 0), 1 if month == 12 else month + 1, 1)
+        last_day = first_next - timedelta(days=1)
+        return last_day.day - ((last_day.weekday() + 1) % 7)
+
+    def _is_dst(self, dt: datetime | None) -> bool:
+        if dt is None:
+            return False
+        y = dt.year
+        start = datetime(y, 3, self._last_sunday(y, 3), 1, 0)  # 01:00 UTC = 03:00 EET
+        end = datetime(y, 10, self._last_sunday(y, 10), 1, 0)  # 01:00 UTC = 04:00 EEST
+        naive_utc = dt.replace(tzinfo=None) - timedelta(hours=2)
+        return start <= naive_utc < end
+
+    def utcoffset(self, dt: datetime | None) -> timedelta:
+        return timedelta(hours=3 if self._is_dst(dt) else 2)
+
+    def dst(self, dt: datetime | None) -> timedelta:
+        return timedelta(hours=1 if self._is_dst(dt) else 0)
+
+    def tzname(self, dt: datetime | None) -> str:
+        return "EEST" if self._is_dst(dt) else "EET"
+
+
+def _load_kyiv_tz() -> tzinfo:
+    for key in ("Europe/Kyiv", "Europe/Kiev"):
+        try:
+            return ZoneInfo(key)
+        except ZoneInfoNotFoundError:
+            continue
+    return _KyivFallbackTZ()
+
+
+KYIV: tzinfo = _load_kyiv_tz()
 SUPPLIER_RE = re.compile(r"^[a-z][a-z0-9-]{0,79}$")
 QUEUE_RE = re.compile(r"^[0-9A-Za-z]+(\.[0-9A-Za-z]+)*$")
 
@@ -64,6 +102,13 @@ class QueueEvaluation:
     today_intervals: list[dict[str, Any]]
     tomorrow_intervals: list[dict[str, Any]]
     updated_at: str | None
+    tomorrow_day_status: str = "unknown"
+    tomorrow_outage_hours: float | None = None
+    emergency_text: str | None = None
+    provider_name: str = ""
+    region_name: str = ""
+    version: int = 0
+    source: str = ""
 
 
 def parse_minute(clock: str) -> int | None:
@@ -124,6 +169,68 @@ def encode_watch_config(refs: list[QueueRef]) -> str:
     return ",".join(parts)
 
 
+def parse_index(raw: dict[str, Any]) -> dict[str, Any]:
+    if raw.get("schema") != "kahanets.index/1":
+        raise ValueError("Unsupported Kahanets index schema")
+    suppliers: list[dict[str, Any]] = []
+    for s in raw.get("suppliers", []):
+        sid = str(s.get("id", "")).strip()
+        if not SUPPLIER_RE.match(sid):
+            continue
+        queues = [
+            {"id": str(q.get("id", "")), "name": str(q.get("name") or q.get("id") or "")}
+            for q in s.get("queues", [])
+            if QUEUE_RE.match(str(q.get("id", "")))
+        ]
+        if not queues:
+            continue
+        name = s.get("name") or {}
+        region = s.get("region") or {}
+        suppliers.append(
+            {
+                "id": sid,
+                "name_uk": str(name.get("uk", sid)),
+                "name_en": str(name.get("en") or name.get("uk") or sid),
+                "region_uk": str(region.get("uk", "")),
+                "region_en": str(region.get("en") or region.get("uk") or ""),
+                "source": str(s.get("source", "")),
+                "queues": queues,
+            }
+        )
+    return {
+        "generatedAt": raw.get("generatedAt"),
+        "suppliers": suppliers,
+        "by_id": {s["id"]: s for s in suppliers},
+    }
+
+
+def build_regions(index: dict[str, Any] | None, lang: str = "uk") -> list[dict[str, Any]]:
+    if not index:
+        return []
+    use_en = lang.lower().startswith("en")
+    by_region: dict[str, dict[str, Any]] = {}
+    for s in index.get("suppliers", []):
+        reg_key = s.get("region_uk", "")
+        if not reg_key:
+            continue
+        reg_name = s["region_en"] if use_en and s.get("region_en") else reg_key
+        if reg_key not in by_region:
+            by_region[reg_key] = {"id": reg_key, "name": reg_name, "providers": []}
+        by_region[reg_key]["providers"].append(
+            {
+                "id": s["id"],
+                "name": s["name_en"] if use_en and s.get("name_en") else s["name_uk"],
+                "source": s.get("source", ""),
+                "queues": s["queues"],
+            }
+        )
+    regions = list(by_region.values())
+    for r in regions:
+        r["providers"].sort(key=lambda p: p["name"].lower())
+    regions.sort(key=lambda r: r["name"].lower())
+    return regions
+
+
 def parse_document(raw: dict[str, Any]) -> dict[str, Any]:
     if raw.get("schema") != "kahanets.queue/1":
         raise ValueError("Unsupported Kahanets schema")
@@ -154,13 +261,16 @@ def parse_document(raw: dict[str, Any]) -> dict[str, Any]:
                 )
             )
         days.append(DaySchedule(date=str(d["date"]), state=state, outages=tuple(outages)))
+    emergency_obj = raw.get("emergency") or {}
     return {
         "supplier": supplier,
         "queue": queue,
         "version": int(raw.get("version", 0)),
         "status": str(raw.get("status", "ok")),
+        "source": str(raw.get("source", "")),
         "lastSuccessAt": raw.get("lastSuccessAt"),
-        "emergency": bool((raw.get("emergency") or {}).get("active", False)),
+        "emergency": bool(emergency_obj.get("active", False)),
+        "emergencyText": emergency_obj.get("text"),
         "days": days,
     }
 
@@ -169,9 +279,14 @@ def _kyiv_instant(date_iso: str, minute: int) -> datetime:
     y, m, d = (int(x) for x in date_iso.split("-"))
     base = datetime(y, m, d, 0, 0, tzinfo=KYIV)
     if minute == 1440:
-        nxt = (base.date() + timedelta(days=1))
+        nxt = base.date() + timedelta(days=1)
         return datetime(nxt.year, nxt.month, nxt.day, 0, 0, tzinfo=KYIV)
     return datetime(y, m, d, minute // 60, minute % 60, tzinfo=KYIV)
+
+
+def next_kyiv_midnight(now: datetime) -> datetime:
+    nxt = now.astimezone(KYIV).date() + timedelta(days=1)
+    return datetime(nxt.year, nxt.month, nxt.day, 0, 0, tzinfo=KYIV)
 
 
 def _serialize_outages(day: DaySchedule | None) -> list[dict[str, Any]]:
@@ -189,11 +304,27 @@ def _serialize_outages(day: DaySchedule | None) -> list[dict[str, Any]]:
     ]
 
 
-def evaluate_queue(ref: QueueRef, doc: dict[str, Any] | None, now: datetime) -> QueueEvaluation:
+def _day_outage_hours(day: DaySchedule | None) -> float | None:
+    if not day or day.state == "unknown":
+        return None
+    mins = sum(o.end_min - o.start_min for o in day.outages if not o.possible)
+    return round(mins / 60.0, 2)
+
+
+def evaluate_queue(
+    ref: QueueRef,
+    doc: dict[str, Any] | None,
+    now: datetime,
+    index: dict[str, Any] | None = None,
+) -> QueueEvaluation:
     now_kyiv = now.astimezone(KYIV)
     today_iso = now_kyiv.date().isoformat()
     tomorrow_iso = (now_kyiv.date() + timedelta(days=1)).isoformat()
     minute_now = now_kyiv.hour * 60 + now_kyiv.minute
+
+    sup_meta = (index or {}).get("by_id", {}).get(ref.supplier, {})
+    provider_name = str(sup_meta.get("name_uk", ""))
+    region_name = str(sup_meta.get("region_uk", ""))
 
     if not doc:
         return QueueEvaluation(
@@ -209,10 +340,17 @@ def evaluate_queue(ref: QueueRef, doc: dict[str, Any] | None, now: datetime) -> 
             today_intervals=[],
             tomorrow_intervals=[],
             updated_at=None,
+            tomorrow_day_status="unknown",
+            tomorrow_outage_hours=None,
+            provider_name=provider_name,
+            region_name=region_name,
         )
 
     emergency = bool(doc["emergency"])
+    emergency_text = doc.get("emergencyText")
     last_ok_raw = doc.get("lastSuccessAt")
+    version = int(doc.get("version", 0))
+    source = str(doc.get("source", ""))
     stale = doc.get("status") == "stale"
     if not stale and isinstance(last_ok_raw, str):
         try:
@@ -225,6 +363,8 @@ def evaluate_queue(ref: QueueRef, doc: dict[str, Any] | None, now: datetime) -> 
     days: list[DaySchedule] = doc["days"]
     today = next((d for d in days if d.date == today_iso), None)
     tomorrow = next((d for d in days if d.date == tomorrow_iso), None)
+    tomorrow_status = tomorrow.state if tomorrow else "unknown"
+    tomorrow_hours = _day_outage_hours(tomorrow)
 
     if emergency:
         return QueueEvaluation(
@@ -240,6 +380,13 @@ def evaluate_queue(ref: QueueRef, doc: dict[str, Any] | None, now: datetime) -> 
             today_intervals=_serialize_outages(today),
             tomorrow_intervals=_serialize_outages(tomorrow),
             updated_at=last_ok_raw,
+            tomorrow_day_status=tomorrow_status,
+            tomorrow_outage_hours=tomorrow_hours,
+            emergency_text=emergency_text,
+            provider_name=provider_name,
+            region_name=region_name,
+            version=version,
+            source=source,
         )
 
     if not today or today.state == "unknown":
@@ -256,11 +403,15 @@ def evaluate_queue(ref: QueueRef, doc: dict[str, Any] | None, now: datetime) -> 
             today_intervals=[],
             tomorrow_intervals=_serialize_outages(tomorrow),
             updated_at=last_ok_raw,
+            tomorrow_day_status=tomorrow_status,
+            tomorrow_outage_hours=tomorrow_hours,
+            provider_name=provider_name,
+            region_name=region_name,
+            version=version,
+            source=source,
         )
 
-    outage_minutes = sum(o.end_min - o.start_min for o in today.outages if not o.possible)
-    outage_hours = round(outage_minutes / 60.0, 2)
-
+    outage_hours = _day_outage_hours(today)
     current_outage = next((o for o in today.outages if o.start_min <= minute_now < o.end_min), None)
     next_change: datetime | None = None
     turning_off = False
@@ -301,4 +452,10 @@ def evaluate_queue(ref: QueueRef, doc: dict[str, Any] | None, now: datetime) -> 
         today_intervals=_serialize_outages(today),
         tomorrow_intervals=_serialize_outages(tomorrow),
         updated_at=last_ok_raw,
+        tomorrow_day_status=tomorrow_status,
+        tomorrow_outage_hours=tomorrow_hours,
+        provider_name=provider_name,
+        region_name=region_name,
+        version=version,
+        source=source,
     )

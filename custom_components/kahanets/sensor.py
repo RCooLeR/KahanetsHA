@@ -1,0 +1,106 @@
+"""Sensors for Kahanets next switch timestamp and daily outage hours."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfTime
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import DOMAIN
+from .coordinator import KahanetsCoordinator
+from .schedule import QueueEvaluation, QueueRef
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    coordinator: KahanetsCoordinator = hass.data[DOMAIN][entry.entry_id]
+    entities: list[SensorEntity] = []
+    for ref in coordinator.queues:
+        entities.append(KahanetsNextChangeSensor(coordinator, ref))
+        entities.append(KahanetsOutageHoursSensor(coordinator, ref))
+    async_add_entities(entities)
+
+
+class _BaseSensor(CoordinatorEntity[KahanetsCoordinator], SensorEntity):
+    _attr_has_entity_name = False
+
+    def __init__(self, coordinator: KahanetsCoordinator, ref: QueueRef, role: str) -> None:
+        super().__init__(coordinator)
+        self._ref = ref
+        self._attr_unique_id = f"kahanets_{ref.slug}_{role}"
+
+    @property
+    def _eval(self) -> QueueEvaluation | None:
+        if not self.coordinator.data:
+            return None
+        return self.coordinator.data.get(self._ref.key)
+
+
+class KahanetsNextChangeSensor(_BaseSensor):
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: KahanetsCoordinator, ref: QueueRef) -> None:
+        super().__init__(coordinator, ref, "next_change")
+        self._attr_name = f"Kahanets {ref.display_name} Next Change"
+
+    @property
+    def native_value(self) -> datetime | None:
+        ev = self._eval
+        return ev.next_change if ev else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        ev = self._eval
+        if not ev:
+            return {}
+        return {
+            "turning_off": ev.next_change_turning_off,
+            "possible": ev.possible_outage,
+        }
+
+
+class KahanetsOutageHoursSensor(_BaseSensor):
+    _attr_native_unit_of_measurement = UnitOfTime.HOURS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: KahanetsCoordinator, ref: QueueRef) -> None:
+        super().__init__(coordinator, ref, "outage_hours_today")
+        self._attr_name = f"Kahanets {ref.display_name} Outage Hours Today"
+
+    @property
+    def native_value(self) -> float | None:
+        ev = self._eval
+        return ev.outage_hours_today if ev else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        ev = self._eval
+        if not ev:
+            return {}
+        return {
+            "supplier": ev.ref.supplier,
+            "queue": ev.ref.queue,
+            "label": ev.ref.label,
+            "display_name": ev.ref.display_name,
+            "day_status": ev.day_status,
+            "emergency": ev.emergency,
+            "stale": ev.stale,
+            "power_on": ev.power_on,
+            "next_change": ev.next_change.isoformat() if ev.next_change else None,
+            "turning_off": ev.next_change_turning_off,
+            "today_intervals": ev.today_intervals,
+            "tomorrow_intervals": ev.tomorrow_intervals,
+            "updated_at": ev.updated_at,
+        }

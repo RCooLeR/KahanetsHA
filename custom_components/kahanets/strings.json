@@ -1,0 +1,33 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Kahanets (Каганець)",
+        "description": "Enter up to 6 queues using portable WatchConfig format (e.g. poe/4.2=Дім,dtek-kyiv/1.1=Робота).",
+        "data": {
+          "watch_config": "Queues (supplier/queue=Label,...)",
+          "api_base": "Collector API Base URL",
+          "poll_seconds": "Poll interval (seconds)"
+        }
+      }
+    },
+    "error": {
+      "invalid_queues": "Enter at least one valid supplier/queue entry (for example poe/4.2=Дім)."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Kahanets Options",
+        "data": {
+          "watch_config": "Queues (supplier/queue=Label,...)",
+          "api_base": "Collector API Base URL",
+          "poll_seconds": "Poll interval (seconds)"
+        }
+      }
+    },
+    "error": {
+      "invalid_queues": "Enter at least one valid supplier/queue entry."
+    }
+  }
+}

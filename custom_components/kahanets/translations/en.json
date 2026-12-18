@@ -1,0 +1,107 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Kahanets (Каганець)",
+        "description": "Choose how to configure your Ukrainian power-outage queues (up to 6).",
+        "menu_options": {
+          "region": "Guided picker (Region → Provider → Queue)",
+          "watch_config": "Paste portable WatchConfig string"
+        }
+      },
+      "region": {
+        "title": "Select region ({count}/{max})",
+        "description": "Pick your region or city from the live Kahanets catalog.",
+        "data": {
+          "region": "Region / City"
+        }
+      },
+      "provider": {
+        "title": "Select provider — {region}",
+        "description": "Pick your electricity distribution operator.",
+        "data": {
+          "provider": "Provider"
+        }
+      },
+      "queue": {
+        "title": "Select queue — {provider} ({count}/{max})",
+        "description": "Choose your outage queue and optional short label (e.g. Home, Work).",
+        "data": {
+          "queue": "Queue",
+          "label": "Custom label (optional)",
+          "add_more": "Add another queue after saving"
+        }
+      },
+      "watch_config": {
+        "title": "Kahanets — WatchConfig",
+        "description": "Enter up to 6 queues using portable WatchConfig format (e.g. poe/4.2=Home,dtek-kyiv/1.1=Work).",
+        "data": {
+          "watch_config": "Queues (supplier/queue=Label,...)",
+          "api_base": "Collector API Base URL",
+          "poll_seconds": "Poll interval (seconds)"
+        }
+      }
+    },
+    "error": {
+      "invalid_queues": "Enter at least one valid supplier/queue entry (for example poe/4.2=Home)."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Kahanets Options",
+        "menu_options": {
+          "region": "Add queue (Region → Provider → Queue)",
+          "watch_config": "Edit WatchConfig & polling",
+          "edit_queue": "Rename queue / set primary",
+          "remove_queue": "Remove a queue"
+        }
+      },
+      "region": {
+        "title": "Add queue — Region ({count}/{max})",
+        "data": {
+          "region": "Region / City"
+        }
+      },
+      "provider": {
+        "title": "Add queue — Provider ({region})",
+        "data": {
+          "provider": "Provider"
+        }
+      },
+      "queue": {
+        "title": "Add queue — {provider} ({count}/{max})",
+        "data": {
+          "queue": "Queue",
+          "label": "Custom label (optional)",
+          "add_more": "Add another queue"
+        }
+      },
+      "edit_queue": {
+        "title": "Edit queue label / order",
+        "data": {
+          "queue_key": "Queue",
+          "label": "New label (leave blank to clear)",
+          "make_primary": "Move to first (primary) position"
+        }
+      },
+      "remove_queue": {
+        "title": "Remove queue",
+        "data": {
+          "queue_key": "Queue to remove"
+        }
+      },
+      "watch_config": {
+        "title": "Edit WatchConfig & polling",
+        "data": {
+          "watch_config": "Queues (supplier/queue=Label,...)",
+          "api_base": "Collector API Base URL",
+          "poll_seconds": "Poll interval (seconds)"
+        }
+      }
+    },
+    "error": {
+      "invalid_queues": "Enter at least one valid supplier/queue entry."
+    }
+  }
+}

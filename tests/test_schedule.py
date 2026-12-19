@@ -36,7 +36,7 @@ from kahanets_test_pkg.schedule import (  # noqa: E402
     parse_index,
 )
 
-CONTRACTS = ROOT.parent / "Kahanets" / "contracts" / "examples"
+CONTRACTS = ROOT / "tests" / "fixtures"
 
 
 class KahanetsScheduleTests(unittest.TestCase):

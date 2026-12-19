@@ -1,0 +1,75 @@
+{
+  "schema": "kahanets.queue/1",
+  "supplier": "poe",
+  "queue": "4.2",
+  "version": 41,
+  "hash": "sha256:c33fbd48d932d06bd2ec3066003e81b26a562ebbfdd9b404e9a205d92f309018",
+  "status": "ok",
+  "checkedAt": "2026-12-12T12:33:10Z",
+  "lastSuccessAt": "2026-12-12T12:33:10Z",
+  "changedAt": "2026-12-12T11:05:00Z",
+  "source": "be-svitlo.oe.if.ua",
+  "days": [
+    {
+      "date": "2026-12-12",
+      "state": "planned",
+      "approvedAt": "2026-12-12T08:30:00Z",
+      "outages": [
+        {
+          "from": "08:00",
+          "to": "11:30",
+          "kind": "planned"
+        },
+        {
+          "from": "16:00",
+          "to": "20:00",
+          "kind": "planned"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-13",
+      "state": "planned",
+      "approvedAt": null,
+      "outages": [
+        {
+          "from": "06:00",
+          "to": "08:00",
+          "kind": "planned"
+        },
+        {
+          "from": "20:00",
+          "to": "22:00",
+          "kind": "possible"
+        }
+      ]
+    }
+  ],
+  "previous": {
+    "changedAt": "2026-12-12T11:05:00Z",
+    "days": [
+      {
+        "date": "2026-12-12",
+        "state": "planned",
+        "approvedAt": "2026-12-12T08:30:00Z",
+        "outages": [
+          {
+            "from": "08:00",
+            "to": "11:30",
+            "kind": "planned"
+          },
+          {
+            "from": "14:00",
+            "to": "18:00",
+            "kind": "planned"
+          }
+        ]
+      }
+    ]
+  },
+  "emergency": {
+    "active": false,
+    "since": null,
+    "text": null
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "kahanets.queue/1",
+  "supplier": "poe",
+  "queue": "5.1",
+  "version": 88,
+  "hash": "sha256:72d51fbdbf3519f52d0c118657cab8184a81e359c5bf9a2246378d1b328b0fce",
+  "status": "ok",
+  "checkedAt": "2027-03-28T15:05:00Z",
+  "lastSuccessAt": "2027-03-28T15:05:00Z",
+  "changedAt": "2027-03-28T15:00:00Z",
+  "source": "be-svitlo.oe.if.ua",
+  "days": [
+    {
+      "date": "2027-03-28",
+      "state": "planned",
+      "approvedAt": "2027-03-27T16:00:00Z",
+      "outages": [
+        {
+          "from": "02:00",
+          "to": "05:00",
+          "kind": "planned"
+        }
+      ]
+    },
+    {
+      "date": "2027-03-29",
+      "state": "none",
+      "approvedAt": "2027-03-28T15:00:00Z",
+      "outages": []
+    }
+  ],
+  "previous": null,
+  "emergency": {
+    "active": false,
+    "since": null,
+    "text": null
+  }
+}

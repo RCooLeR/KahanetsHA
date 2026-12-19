@@ -1,6 +1,25 @@
-# KahanetsHA
+# Kahanets (Каганець) for Home Assistant
 
-Home Assistant custom integration (`custom_components/kahanets`, HACS-compatible) and Lovelace card (`custom:kahanets-card`) consuming the Kahanets collector (`/v1/index.json`, `/v1/<supplier>/<queue>.json`).
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=RCooLeR&repository=KahanetsHA&category=integration)
+
+Home Assistant custom integration (`custom_components/kahanets`, HACS-compatible) and Lovelace card (`custom:kahanets-card`) for hourly power outage schedules across Ukraine, consuming the Kahanets collector (`/v1/index.json`, `/v1/<supplier>/<queue>.json`).
+
+## Installation
+
+### HACS (Recommended)
+
+1. Click the **Open HACS Repository** badge above — or in Home Assistant open **HACS → Custom repositories**, add `https://github.com/RCooLeR/KahanetsHA` with category **Integration**, and click **Download**.
+2. Restart Home Assistant.
+3. Go to **Settings → Devices & Services → Add Integration** and search for **Kahanets (Каганець)**.
+
+### Manual Installation
+
+1. Copy `custom_components/kahanets` into your Home Assistant `config/custom_components/kahanets` directory.
+2. Restart Home Assistant and add **Kahanets (Каганець)** via **Settings → Devices & Services**.
+
+### Optional Lovelace Card (`custom:kahanets-card`)
+
+Copy `ha-cards/dist/kahanets-card.js` into `config/www/kahanets-card.js` and add `/local/kahanets-card.js` (JavaScript Module) under **Settings → Dashboards → Resources**.
 
 ## Features
 

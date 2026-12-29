@@ -3,6 +3,7 @@ name: Validate
 on:
   push:
     branches: [main]
+    tags: [v0.2.2]
   pull_request:
   schedule:
     - cron: "0 0 * * 0"
@@ -66,3 +67,22 @@ jobs:
       - name: Test real Home Assistant resource and static serving APIs
         run: |
           docker run --rm --network none -v "${{ github.workspace }}:/src:ro" --entrypoint python ghcr.io/home-assistant/home-assistant:${{ matrix.version }} /src/tests/ha_runtime_card.py
+
+  publish-0-2-2:
+    if: github.ref == 'refs/tags/v0.2.2'
+    needs: [validate_hacs, validate_hassfest, tests, card, ha-card-runtime]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish the validated v0.2.2 tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF_NAME" = v0.2.2
+          test -s custom_components/kahanets/www/kahanets-card.js
+          test "$(jq -r .version custom_components/kahanets/manifest.json)" = 0.2.2
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-from-tag

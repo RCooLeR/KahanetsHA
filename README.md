@@ -19,7 +19,18 @@ Home Assistant custom integration (`custom_components/kahanets`, HACS-compatible
 
 ### Optional Lovelace Card (`custom:kahanets-card`)
 
-Copy `ha-cards/dist/kahanets-card.js` into `config/www/kahanets-card.js` and add `/local/kahanets-card.js` (JavaScript Module) under **Settings → Dashboards → Resources**.
+The card is included in the integration. After adding Kahanets, reload the dashboard and select **Kahanets Power Schedule Card** in the card picker, or use \`type: custom:kahanets-card\`. In storage-managed Lovelace, Kahanets registers its own versioned JavaScript module and migrates the previous documented local module URL automatically. Existing card configurations and entity IDs stay unchanged.
+
+For YAML-managed resources, replace the previous Kahanets resource with:
+
+\`\`\`yaml
+lovelace:
+  resources:
+    - url: /kahanets/kahanets-card.js
+      type: module
+\`\`\`
+
+Keep your other resources and the mode settings appropriate for your Home Assistant version. Reload resources or restart as required, then reload the dashboard. No manual file copy is required.
 
 ## Features
 
@@ -35,10 +46,15 @@ Copy `ha-cards/dist/kahanets-card.js` into `config/www/kahanets-card.js` and add
   - `<ha-card>` custom element (`custom:kahanets-card`) + visual Lovelace Card Editor (`kahanets-card-editor`), reading only `hass.states`.
   - All 10 official Kahanets color schemes (`polumia`..`neon`, including `okabe` colorblind-safe), 4 appearances (`auto`/`dark`/`black`/`light`), WCAG AA/AAA contrast engine, `@container` responsive layout, Forced Colors Mode support, expandable Today & Tomorrow views, auto-discovery of Kahanets entities, and UK/EN i18n.
 
-## Verification Without Live HA
+## Development and verification
+
+Use Node.js 26 and Python 3.12+ to build and test from this repository alone. The built JavaScript is committed under the integration's www directory; CI checks that rebuilding it leaves no diff.
 
 ```powershell
 python -m unittest discover -s tests -v
-node ha-cards/scripts/build.mjs
-node ha-cards/tests/card.e2e.mjs
+cd ha-cards
+npm ci
+npm run build
+npx playwright install chromium
+npm run test:e2e
 ```

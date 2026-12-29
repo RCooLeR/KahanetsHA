@@ -1,10 +1,14 @@
 {
   "name": "kahanets-ha-card",
-  "version": "0.1.0",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test:e2e": "node tests/card.e2e.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2",
+    "rolldown": "1.4.0"
   }
 }

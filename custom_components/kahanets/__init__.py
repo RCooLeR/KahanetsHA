@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from .card import async_setup_card
 from .const import (
     CONF_API_BASE,
     CONF_POLL_SECONDS,
@@ -17,8 +20,24 @@ from .const import (
 from .coordinator import KahanetsCoordinator
 from .schedule import decode_watch_config
 
+_LOGGER = logging.getLogger(__name__)
+
+
+async def _async_setup_optional_card(hass: HomeAssistant) -> None:
+    try:
+        await async_setup_card(hass)
+    except Exception:
+        # The optional frontend must not make schedule entities unavailable.
+        _LOGGER.exception("Unable to register Kahanets dashboard card")
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    await _async_setup_optional_card(hass)
+    return True
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    await _async_setup_optional_card(hass)
     cfg = {**entry.data, **entry.options}
     queues = decode_watch_config(cfg.get(CONF_WATCH_CONFIG, ""))
     coordinator = KahanetsCoordinator(

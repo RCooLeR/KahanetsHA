@@ -1,11 +1,12 @@
 {
   "domain": "kahanets",
   "name": "Kahanets (Каганець)",
+  "after_dependencies": ["lovelace"],
   "codeowners": ["@RCooLeR"],
   "config_flow": true,
   "documentation": "https://github.com/RCooLeR/KahanetsHA",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/RCooLeR/KahanetsHA/issues",
   "requirements": [],
-  "version": "0.2.1"
+  "version": "0.2.2"
 }

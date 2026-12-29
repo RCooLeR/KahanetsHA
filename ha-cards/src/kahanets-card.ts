@@ -758,11 +758,13 @@ if (!customElements.get('kahanets-card-editor')) {
   customElements.define('kahanets-card-editor', KahanetsCardEditor);
 }
 
-(window as unknown as { customCards?: unknown[] }).customCards =
-  (window as unknown as { customCards?: unknown[] }).customCards || [];
-(window as unknown as { customCards: unknown[] }).customCards.push({
-  type: 'kahanets-card',
-  name: 'Kahanets Power Schedule Card',
-  description: '24-hour segmented power outage schedule strips for 1–6 queues with all 10 Kahanets color schemes and Tomorrow view.',
-  preview: true,
-});
+const cardWindow = window as unknown as { customCards?: { type: string; name: string; description: string; preview: boolean }[] };
+const customCards = cardWindow.customCards ??= [];
+if (!customCards.some((card) => card.type === 'kahanets-card')) {
+  customCards.push({
+    type: 'kahanets-card',
+    name: 'Kahanets Power Schedule Card',
+    description: '24-hour segmented power outage schedule strips for 1-6 queues with all 10 Kahanets color schemes and Tomorrow view.',
+    preview: true,
+  });
+}

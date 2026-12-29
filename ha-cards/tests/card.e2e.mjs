@@ -2,64 +2,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const { chromium } = require(
-  path.resolve(import.meta.dirname, '../../../Kahanets/web/node_modules/playwright'),
-);
+import { chromium } from 'playwright';
 
 const root = path.resolve(import.meta.dirname, '..');
-const bundle = fs.readFileSync(path.join(root, 'dist/kahanets-card.js'), 'utf8');
+const bundle = fs.readFileSync(path.resolve(root, '../custom_components/kahanets/www/kahanets-card.js'), 'utf8');
 
-const defaultOutDir =
-  process.platform === 'win32'
-    ? 'D:\\Development\\AIWork\\rcooler\\KahanetsHA\\2026-12-18-card'
-    : path.join(os.homedir(), 'Development/AIWork/rcooler/KahanetsHA/2026-12-18-card');
-const outDir = process.env.KAHANETS_OUT_DIR || defaultOutDir;
+const outDir = process.env.KAHANETS_OUT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'kahanets-card-'));
 fs.mkdirSync(outDir, { recursive: true });
 
-function resolveChromium() {
-  if (process.env.CHROMIUM_EXECUTABLE_PATH && fs.existsSync(process.env.CHROMIUM_EXECUTABLE_PATH)) {
-    return process.env.CHROMIUM_EXECUTABLE_PATH;
-  }
-  const cacheDirs = [
-    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'ms-playwright') : '',
-    path.join(os.homedir(), 'Library/Caches/ms-playwright'),
-    path.join(os.homedir(), '.cache/ms-playwright'),
-  ].filter(Boolean);
-  for (const dir of cacheDirs) {
-    if (!fs.existsSync(dir)) continue;
-    const entries = fs.readdirSync(dir).sort().reverse();
-    for (const entry of entries) {
-      if (!entry.startsWith('chromium')) continue;
-      const candidates = [
-        path.join(dir, entry, 'chrome-win64/chrome.exe'),
-        path.join(dir, entry, 'chrome-win/chrome.exe'),
-        path.join(dir, entry, 'chrome-headless-shell-win64/chrome-headless-shell.exe'),
-        path.join(dir, entry, 'chrome-mac/Chromium.app/Contents/MacOS/Chromium'),
-        path.join(dir, entry, 'chrome-linux/chrome'),
-      ];
-      for (const c of candidates) {
-        if (fs.existsSync(c)) return c;
-      }
-    }
-  }
-  const sysBrowsers = [
-    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  ];
-  for (const c of sysBrowsers) {
-    if (fs.existsSync(c)) return c;
-  }
-  return undefined;
-}
-
-const browser = await chromium.launch({
-  headless: true,
-  executablePath: resolveChromium(),
-});
+const browser = await chromium.launch({ headless: true });
 
 try {
   const page = await browser.newPage({ viewport: { width: 460, height: 520 } });
@@ -74,6 +25,12 @@ try {
       <script type="module">${bundle}</script>
     </body>
   `);
+
+  // Load the same module twice (distinct script elements): one picker entry.
+  await page.addScriptTag({ type: 'module', content: bundle + '\nwindow.secondKahanetsModuleLoaded = true;' });
+  await page.waitForFunction(() => window.secondKahanetsModuleLoaded === true);
+  const count = await page.evaluate(() => window.customCards.filter((card) => card.type === 'kahanets-card').length);
+  assert.equal(count, 1, 'Duplicate module loads must not duplicate the card picker');
 
   const mockStates = {
     'sensor.kahanets_poe_4_2_outage_hours_today': {

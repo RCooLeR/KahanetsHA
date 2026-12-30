@@ -6,11 +6,12 @@ Home Assistant custom integration (`custom_components/kahanets`, HACS-compatible
 
 ## Installation
 
-### HACS (Recommended)
+### Home Assistant Marketplace / HACS (Recommended)
 
-1. Click the **Open HACS Repository** badge above — or in Home Assistant open **HACS → Custom repositories**, add `https://github.com/RCooLeR/KahanetsHA` with category **Integration**, and click **Download**.
-2. Restart Home Assistant.
-3. Go to **Settings → Devices & Services → Add Integration** and search for **Kahanets (Каганець)**.
+1. Open Marketplace (Home Assistant 2026.11 and newer) or HACS (earlier supported versions), search for **Kahanets**, and download the integration from the catalog.
+2. If it is not listed yet, add `https://github.com/RCooLeR/KahanetsHA` under **Custom repositories**, category **Integration**, or use the repository badge above.
+3. Restart Home Assistant.
+4. Go to **Settings > Devices & Services > Add Integration**, search for **Kahanets**, and configure your provider and queue(s).
 
 ### Manual Installation
 
@@ -19,7 +20,7 @@ Home Assistant custom integration (`custom_components/kahanets`, HACS-compatible
 
 ### Optional Lovelace Card (`custom:kahanets-card`)
 
-The card is included in the integration. After adding Kahanets, reload the dashboard and select **Kahanets Power Schedule Card** in the card picker, or use \`type: custom:kahanets-card\`. In storage-managed Lovelace, Kahanets registers its own versioned JavaScript module and migrates the previous documented local module URL automatically. Existing card configurations and entity IDs stay unchanged.
+The card is included in the integration. After adding Kahanets, reload the dashboard and select **Kahanets Power Schedule Card** in the card picker, or use \`type: custom:kahanets-card\`. In storage-managed Lovelace, Kahanets registers its own versioned JavaScript module and migrates the previous documented local module URL automatically. Existing card configurations and entity IDs stay unchanged. The visual editor always includes a Queues section: use automatic discovery or select up to six configured queues. It identifies the outage-hours sensors from integration metadata, so HA-assigned, suffixed, or user-renamed IDs work. Unavailable queues remain selectable; missing entities are shown explicitly. The power indication is a schedule forecast, not a measurement of your home electricity supply.
 
 For YAML-managed resources, replace the previous Kahanets resource with:
 
@@ -37,7 +38,7 @@ Keep your other resources and the mode settings appropriate for your Home Assist
 - **Integration (`custom_components/kahanets/`)**:
   - Guided **Region → Provider → Queue** ConfigFlow & OptionsFlow wizard backed by `/v1/index.json` (plus portable `WatchConfig` paste/edit), with full Ukrainian (`uk`) and English (`en`) translations.
   - Conditional `ETag` polling with `User-Agent` & `X-Kahanets-Client: Kahanets (HomeAssistant)` plus local `async_track_point_in_time` wakeups at exact Kyiv switch minutes and Kyiv midnight (`00:00`).
-  - Per-queue `DeviceInfo` grouping and 4 canonical entities per queue (up to 6 queues):
+  - Per-queue `DeviceInfo` grouping and 4 entities per queue (up to 6 queues; example IDs below, since HA may assign or rename them):
     - `binary_sensor.kahanets_<slug>_power` (`on`/`off`, `unknown` on unknown/emergency)
     - `binary_sensor.kahanets_<slug>_emergency`
     - `sensor.kahanets_<slug>_next_change` (`timestamp` device class for automations)

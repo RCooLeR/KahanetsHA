@@ -13,6 +13,7 @@ interface HassEntity {
   entity_id: string;
   state: string;
   attributes: {
+    kahanets_role?: string;
     display_name?: string;
     label?: string;
     queue?: string;
@@ -52,6 +53,37 @@ interface CardConfig {
   show_tomorrow?: boolean;
 }
 
+const MAX_QUEUES = 6;
+const SENSOR_ID = /^sensor\.[a-z0-9_]+$/;
+
+/** New integrations expose the role even when unavailable. Older v0.2.2
+ * sensors expose the complete schedule attribute contract, independently of
+ * HA's object ID, locale, registry renames or collision suffixes. A name
+ * alone is intentionally not enough to identify a schedule sensor. */
+function discoverQueueEntities(hass?: HassLike | null): string[] {
+  return Object.entries(hass?.states ?? {}).filter(([id, entity]) => {
+    if (!SENSOR_ID.test(id)) return false;
+    const a = entity?.attributes;
+    if (!a || typeof a.supplier !== 'string' || !a.supplier ||
+        typeof a.queue !== 'string' || !a.queue) return false;
+    if (a.kahanets_role !== undefined) return a.kahanets_role === 'outage_hours_today';
+    return Array.isArray(a.today_intervals) && Array.isArray(a.tomorrow_intervals) &&
+      typeof a.day_status === 'string' && typeof a.tomorrow_day_status === 'string' &&
+      Object.prototype.hasOwnProperty.call(a, 'power_on');
+  }).map(([id]) => id);
+}
+
+function configuredEntities(entities: CardConfig['entities']): string[] {
+  return Array.isArray(entities)
+    ? [...new Set(entities.filter((id): id is string => typeof id === 'string' && id.length > 0))].slice(0, MAX_QUEUES)
+    : [];
+}
+
+function queueLabel(entityId: string, hass?: HassLike | null): string {
+  const a = hass?.states[entityId]?.attributes;
+  return [a?.display_name, a?.label, a?.queue].find((v): v is string => typeof v === "string" && v.trim().length > 0) || entityId;
+}
+
 interface PowerScheme {
   id: string;
   titleUk: string;
@@ -75,8 +107,8 @@ const POWER_SCHEMES: readonly PowerScheme[] = [
   { id: 'neon', titleUk: 'Неон', titleEn: 'Neon', onHex: 0xb6ff3b, offHex: 0xa020f0, possibleHex: 0xd39bff, accentHex: 0x00e5ff },
 ];
 
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
+function escapeHtml(s: unknown): string {
+  return String(s ?? "").replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
 }
 
 function hexStr(hex: number): string {
@@ -215,9 +247,7 @@ class KahanetsCard extends HTMLElement {
   }
 
   static getStubConfig(hass?: HassLike): CardConfig {
-    const discovered = Object.keys(hass?.states ?? {})
-      .filter((id) => id.startsWith('sensor.kahanets_') && id.endsWith('_outage_hours_today'))
-      .slice(0, 6);
+    const discovered = discoverQueueEntities(hass).slice(0, MAX_QUEUES);
     return {
       title: 'Каганець',
       entities: discovered,
@@ -239,7 +269,7 @@ class KahanetsCard extends HTMLElement {
     }
     this._config = {
       title: config.title ?? 'Каганець',
-      entities: Array.isArray(config.entities) ? config.entities.slice(0, 6) : [],
+      entities: configuredEntities(config.entities),
       scheme: config.scheme ?? 'polumia',
       appearance: config.appearance ?? 'auto',
       high_contrast: Boolean(config.high_contrast),
@@ -271,13 +301,8 @@ class KahanetsCard extends HTMLElement {
   }
 
   private resolvedEntities(): string[] {
-    if (this._config.entities && this._config.entities.length > 0) {
-      return this._config.entities.slice(0, 6);
-    }
-    const states = this._hass?.states ?? {};
-    return Object.keys(states)
-      .filter((id) => id.startsWith('sensor.kahanets_') && id.endsWith('_outage_hours_today'))
-      .slice(0, 6);
+    const explicit = configuredEntities(this._config.entities);
+    return explicit.length > 0 ? explicit : discoverQueueEntities(this._hass).slice(0, MAX_QUEUES);
   }
 
   private isEnglish(): boolean {
@@ -349,17 +374,18 @@ class KahanetsCard extends HTMLElement {
 
     const rowsHtml =
       entities.length === 0
-        ? `<div class="empty">${en ? 'Add Kahanets entities in card settings or configure the Kahanets integration.' : 'Додайте сутності Каганця в налаштуваннях картки або підключіть інтеграцію Kahanets.'}</div>`
+        ? `<div class="empty">${en ? 'No Kahanets schedule sensors found. Configure and enable queues in Settings → Devices & Services → Kahanets, or select their outage-hours sensors in the card editor.' : 'Сенсори графіка Каганця не знайдено. Налаштуйте й увімкніть черги в Налаштування → Пристрої та служби → Kahanets або виберіть сенсори годин без світла в редакторі картки.'}</div>`
         : entities
             .map((entityId) => {
               const entity = states[entityId];
               const a = entity?.attributes ?? {};
-              const name = a.display_name || a.label || a.queue || entityId;
-              const emergency = Boolean(a.emergency);
-              const stale = Boolean(a.stale);
-              const unknown = a.day_status === 'unknown' || a.power_on === null || a.power_on === undefined;
+              const name = queueLabel(entityId, this._hass);
+              const unavailable = !entity || entity.state === 'unavailable';
+              const emergency = !unavailable && Boolean(a.emergency);
+              const stale = !unavailable && Boolean(a.stale);
+              const unknown = unavailable || entity?.state === 'unknown' || a.day_status === 'unknown' || a.power_on === null || a.power_on === undefined;
               const powerOn = a.power_on === true;
-              const possible = Boolean(a.possible_outage);
+              const possible = !unavailable && Boolean(a.possible_outage);
 
               let colorHex = mutedHex;
               let pillBg = hexStr(raisedHex);
@@ -380,7 +406,9 @@ class KahanetsCard extends HTMLElement {
               }
               const color = hexStr(colorHex);
 
-              const statusText = emergency
+              const statusText = unavailable
+                ? en ? 'Entity unavailable' : 'Сутність недоступна'
+                : emergency
                 ? en ? 'Emergency outages' : 'Екстрені вимкнення'
                 : stale
                   ? en ? 'Stale data' : 'Дані застаріли'
@@ -392,8 +420,8 @@ class KahanetsCard extends HTMLElement {
                         ? en ? 'Possible outage' : 'Можливе вимкнення'
                         : en ? 'No power' : 'Світла немає';
 
-              const countdown = emergency ? '!' : formatCountdown(a.next_change, now);
-              const targetClock = formatKyivTargetClock(a.next_change);
+              const countdown = emergency ? '!' : unavailable ? '-' : formatCountdown(a.next_change, now);
+              const targetClock = unavailable ? "" : formatKyivTargetClock(a.next_change);
               const arrow = a.turning_off ? '↓' : '↑';
               const countdownLine = emergency
                 ? `<div class="countdown" style="color:${color}">!</div>`
@@ -402,9 +430,9 @@ class KahanetsCard extends HTMLElement {
                      <div class="countdown-sub">${en ? 'in' : 'через'} ${escapeHtml(countdown)}</div>`
                   : `<div class="countdown" style="color:${color}">${powerOn && !unknown ? '✓' : '—'}</div>`;
 
-              const todayIntervals = Array.isArray(a.today_intervals) ? a.today_intervals : [];
-              const tomorrowIntervals = Array.isArray(a.tomorrow_intervals) ? a.tomorrow_intervals : [];
-              const tomorrowStatus = a.tomorrow_day_status ?? (tomorrowIntervals.length > 0 ? 'planned' : 'unknown');
+              const todayIntervals = !unavailable && Array.isArray(a.today_intervals) ? a.today_intervals : [];
+              const tomorrowIntervals = !unavailable && Array.isArray(a.tomorrow_intervals) ? a.tomorrow_intervals : [];
+              const tomorrowStatus = unavailable ? 'unknown' : a.tomorrow_day_status ?? (tomorrowIntervals.length > 0 ? 'planned' : 'unknown');
               const dayStatus = emergency ? 'emergency' : unknown ? 'unknown' : a.day_status ?? 'planned';
               const isExpanded = this._expanded.has(entityId);
               const hoursBadge =
@@ -627,6 +655,8 @@ class KahanetsCard extends HTMLElement {
 class KahanetsCardEditor extends HTMLElement {
   private _config: CardConfig = {};
   private _hass: HassLike | null = null;
+  private _manualEntityId = '';
+  private _queueSignature = '';
 
   constructor() {
     super();
@@ -635,16 +665,31 @@ class KahanetsCardEditor extends HTMLElement {
 
   setConfig(config: CardConfig): void {
     this._config = { ...config };
+    this._queueSignature = this.queueSignature();
     this.render();
   }
 
   set hass(value: HassLike) {
     this._hass = value;
-    this.render();
+    // HA supplies hass on every state change. Avoid replacing form controls
+    // while the user is typing unless queue identities/availability changed.
+    const signature = this.queueSignature();
+    if (signature !== this._queueSignature) {
+      this._queueSignature = signature;
+      this.render();
+    }
+  }
+
+  private queueSignature(): string {
+    const states = this._hass?.states ?? {};
+    const ids = [...new Set([...discoverQueueEntities(this._hass), ...configuredEntities(this._config.entities)])];
+    return JSON.stringify([ids.map((id) => [id, queueLabel(id, this._hass), !states[id] ? 'missing' : states[id].state === 'unavailable' ? 'unavailable' : 'available']),
+      Object.keys(states).filter((id) => SENSOR_ID.test(id))]);
   }
 
   private emit(patch: Partial<CardConfig>): void {
     this._config = { ...this._config, ...patch };
+    this._queueSignature = this.queueSignature();
     this.dispatchEvent(
       new CustomEvent('config-changed', {
         detail: { config: this._config },
@@ -657,10 +702,13 @@ class KahanetsCardEditor extends HTMLElement {
 
   private render(): void {
     if (!this.shadowRoot) return;
-    const available = Object.keys(this._hass?.states ?? {}).filter(
-      (id) => id.startsWith('sensor.kahanets_') && id.endsWith('_outage_hours_today'),
-    );
-    const selected = new Set(this._config.entities ?? []);
+    const states = this._hass?.states ?? {};
+    const available = discoverQueueEntities(this._hass);
+    const selected = new Set(configuredEntities(this._config.entities));
+    // Include explicitly selected sensors even when missing/unavailable.
+    // Do not discard them when a user edits another card setting.
+    const choices = [...new Set([...available, ...selected])];
+    const limit = selected.size >= MAX_QUEUES;
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -669,7 +717,14 @@ class KahanetsCardEditor extends HTMLElement {
         label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; }
         input, select { font: inherit; color: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color, #444); background: transparent; }
         .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-direction: row; }
-        .checks { display: flex; flex-direction: column; gap: 4px; }
+        .checks { display: flex; flex-direction: column; gap: 8px; min-width: 0; border: 1px solid var(--divider-color, #444); border-radius: 6px; padding: 8px; }
+        .queue-name { overflow-wrap: anywhere; }
+        .queue-id, .queue-hint { font-weight: normal; font-size: 12px; overflow-wrap: anywhere; }
+        .queue-id { display: block; }
+        .queue-action { display: flex; align-items: center; gap: 8px; }
+        .queue-action input { flex: 1; min-width: 0; }
+        button { font: inherit; color: inherit; border: 1px solid var(--divider-color, #444); border-radius: 6px; padding: 6px 8px; background: transparent; cursor: pointer; }
+        button:disabled { opacity: .5; cursor: default; }
       </style>
       <div class="grid">
         <label>Назва картки / Title
@@ -704,20 +759,25 @@ class KahanetsCardEditor extends HTMLElement {
           <span>Показувати графік на завтра / Show tomorrow</span>
           <input id="ed-tomorrow" type="checkbox" ${this._config.show_tomorrow !== false ? 'checked' : ''} />
         </label>
-        ${
-          available.length > 0
-            ? `<div class="checks"><strong>Черги / Entities (до 6):</strong>
-                ${available
-                  .map(
-                    (id) => `<label class="row">
-                      <span>${escapeHtml(this._hass?.states[id]?.attributes.display_name || id)}</span>
-                      <input class="ed-ent" type="checkbox" data-id="${escapeHtml(id)}" ${selected.has(id) ? 'checked' : ''} />
-                    </label>`,
-                  )
-                  .join('')}
-              </div>`
-            : ''
-        }
+        <fieldset class="checks" id="ed-queues">
+          <legend>Черги / Queues (до / up to 6)</legend>
+          <div class="queue-hint" id="ed-queue-mode">${selected.size === 0 ? 'Автовибір усіх налаштованих черг (до 6) / Automatically show configured queues (up to 6).' : 'Вибрані черги / Selected queues: ' + selected.size + '/6'}</div>
+          <button id="ed-auto" type="button" ${selected.size === 0 ? 'disabled' : ''}>Автовибір / Auto-discover</button>
+          ${available.length === 0 ? '<div class="queue-hint" id="ed-queue-empty" role="status">Сенсори графіка Каганця не знайдено. Перевірте налаштування черг і чи увімкнені сенсори годин без світла. / No Kahanets schedule sensors found. Check configured queues and enable their outage-hours sensors.</div>' : '<div class="queue-hint">Виберіть потрібні черги зі списку. / Select the queues you want to display.</div>'}
+          ${choices.map((id) => `<label class="row">
+            <span class="queue-name">${escapeHtml(queueLabel(id, this._hass))}
+              <span class="queue-id">${escapeHtml(id)}${!states[id] ? ' · Відсутня / Missing' : states[id].state === 'unavailable' ? ' · Недоступна / Unavailable' : ''}</span>
+            </span>
+            <input class="ed-ent" type="checkbox" data-id="${escapeHtml(id)}" ${selected.has(id) ? 'checked' : limit ? 'disabled' : ''} />
+          </label>`).join('')}
+          <label for="ed-entity-id">Інший сенсор годин без світла / Other outage-hours sensor</label>
+          <div class="queue-action">
+              <input id="ed-entity-id" list="ed-sensors" placeholder="sensor.…" value="${escapeHtml(this._manualEntityId)}" ${limit ? 'disabled' : ''}/>
+              <button type="button" id="ed-add-entity" ${limit ? 'disabled' : ''}>Додати / Add</button>
+          </div>
+          <datalist id="ed-sensors">${Object.keys(states).filter((id) => SENSOR_ID.test(id)).map((id) => `<option value="${escapeHtml(id)}"></option>`).join('')}</datalist>
+          <div class="queue-hint" id="ed-entity-error" role="status"></div>
+        </fieldset>
       </div>
     `;
 
@@ -739,14 +799,37 @@ class KahanetsCardEditor extends HTMLElement {
     this.shadowRoot.querySelector<HTMLInputElement>('#ed-tomorrow')?.addEventListener('change', (e) => {
       this.emit({ show_tomorrow: (e.target as HTMLInputElement).checked });
     });
+    this.shadowRoot.querySelector<HTMLButtonElement>('#ed-auto')?.addEventListener('click', () => this.emit({ entities: [] }));
     this.shadowRoot.querySelectorAll<HTMLInputElement>('.ed-ent').forEach((box) => {
       box.addEventListener('change', () => {
-        const picked = Array.from(this.shadowRoot!.querySelectorAll<HTMLInputElement>('.ed-ent'))
-          .filter((b) => b.checked)
-          .map((b) => b.dataset.id!)
-          .slice(0, 6);
-        this.emit({ entities: picked });
+        const picked = new Set(configuredEntities(this._config.entities));
+        const id = box.dataset.id!;
+        if (box.checked && picked.size < MAX_QUEUES) picked.add(id);
+        if (!box.checked) picked.delete(id);
+        this.emit({ entities: [...picked] });
       });
+    });
+    const manual = this.shadowRoot.querySelector<HTMLInputElement>('#ed-entity-id');
+    manual?.addEventListener('input', () => { this._manualEntityId = manual.value; });
+    const addEntity = () => {
+      const id = manual?.value.trim() ?? '';
+      const picked = configuredEntities(this._config.entities);
+      const error = this.shadowRoot!.querySelector('#ed-entity-error')!;
+      if (!SENSOR_ID.test(id) || !states[id]) {
+        error.textContent = 'Виберіть наявну сутність sensor.* / Choose an existing sensor.* entity.';
+        return;
+      }
+      if (picked.includes(id)) {
+        error.textContent = 'Вже вибрано / Already selected.';
+        return;
+      }
+      if (picked.length >= MAX_QUEUES) return;
+      this._manualEntityId = '';
+      this.emit({ entities: [...picked, id] });
+    };
+    this.shadowRoot.querySelector('#ed-add-entity')?.addEventListener('click', addEntity);
+    manual?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') { event.preventDefault(); addEntity(); }
     });
   }
 }

@@ -99,15 +99,25 @@ class KahanetsOutageHoursSensor(_BaseSensor):
         return ev.outage_hours_today if ev else None
 
     @property
+    def capability_attributes(self) -> dict:
+        # Identify the schedule sensor by data, not its HA-assigned entity ID.
+        # Keep identity attributes even before the first successful poll and
+        # while the coordinator is unavailable, so the dashboard can select it.
+        return {
+            **(super().capability_attributes or {}),
+            "kahanets_role": "outage_hours_today",
+            "supplier": self._ref.supplier,
+            "queue": self._ref.queue,
+            "label": self._ref.label,
+            "display_name": self._ref.display_name,
+        }
+
+    @property
     def extra_state_attributes(self) -> dict:
         ev = self._eval
         if not ev:
             return {}
         return {
-            "supplier": ev.ref.supplier,
-            "queue": ev.ref.queue,
-            "label": ev.ref.label,
-            "display_name": ev.ref.display_name,
             "provider_name": ev.provider_name,
             "region_name": ev.region_name,
             "day_status": ev.day_status,

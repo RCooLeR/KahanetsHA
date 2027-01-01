@@ -1,6 +1,6 @@
 # Kahanets (Каганець) for Home Assistant
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=RCooLeR&repository=KahanetsHA&category=integration)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Kahanets&repository=KahanetsHA&category=integration)
 
 Home Assistant custom integration (`custom_components/kahanets`, HACS-compatible) and Lovelace card (`custom:kahanets-card`) for hourly power outage schedules across Ukraine, consuming the Kahanets collector (`/v1/index.json`, `/v1/<supplier>/<queue>.json`).
 
@@ -9,7 +9,7 @@ Home Assistant custom integration (`custom_components/kahanets`, HACS-compatible
 ### Home Assistant Marketplace / HACS (Recommended)
 
 1. Open Marketplace (Home Assistant 2026.11 and newer) or HACS (earlier supported versions), search for **Kahanets**, and download the integration from the catalog.
-2. If it is not listed yet, add `https://github.com/RCooLeR/KahanetsHA` under **Custom repositories**, category **Integration**, or use the repository badge above.
+2. If it is not listed yet, add `https://github.com/Kahanets/KahanetsHA` under **Custom repositories**, category **Integration**, or use the repository badge above.
 3. Restart Home Assistant.
 4. Go to **Settings > Devices & Services > Add Integration**, search for **Kahanets**, and configure your provider and queue(s).
 
